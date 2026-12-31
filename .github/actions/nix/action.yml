@@ -1,19 +1,40 @@
 name: Nix
-description: Install Nix, with KVM, and take what the last run on main downloaded and compiled.
+description: Install Nix, with KVM, and take the compiled libraries from the last run, or compile and keep them.
 inputs:
-  cache:
-    description: Name of the cache. Jobs that need the same things can share one. Empty for none.
+  libraries:
+    description: Which ones, such as .#default.libraries. Empty for none.
     default: ""
 runs:
   using: composite
   steps:
     - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-    - if: inputs.cache != ''
-      uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+    # Only these. The whole store is up to 2.7 GB, which takes as long to unpack
+    # as to download from cache.nixos.org, and its database has to fit the installed Nix.
+    - if: inputs.libraries != ''
+      id: libraries
+      shell: bash
+      env:
+        LIBRARIES: ${{ inputs.libraries }}
+      run: |
+        path=$(nix eval --raw "$LIBRARIES")
+        # Named after what they are made of: the hash in /nix/store/<hash>-<name>.
+        echo "path=$path" >> "$GITHUB_OUTPUT"
+        echo "key=libraries-${path:11:32}" >> "$GITHUB_OUTPUT"
+    - if: inputs.libraries != ''
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        # What the packages, the compiled libraries and the virtual machines are
-        # made of. A change of the program keeps the cache.
-        primary-key: nix-${{ runner.arch }}-${{ inputs.cache }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/package.nix', 'nix/libraries.nix', 'nix/tests/machine.nix') }}
-        restore-prefixes-first-match: nix-${{ runner.arch }}-${{ inputs.cache }}-
-        # Others can read those of main, and GitHub keeps 10 GB in all.
-        save: ${{ github.ref == 'refs/heads/main' }}
+        path: ~/libraries
+        key: ${{ steps.libraries.outputs.key }}
+    - if: inputs.libraries != '' && steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        LIBRARIES: ${{ inputs.libraries }}
+      run: |
+        nix build --no-link --print-build-logs "$LIBRARIES"
+        nix copy --to "file://$HOME/libraries?compression=none" "$LIBRARIES"
+    - if: inputs.libraries != '' && steps.cache.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        STORE_PATH: ${{ steps.libraries.outputs.path }}
+      run: sudo "$(command -v nix)" copy --no-check-sigs --from "file://$HOME/libraries" "$STORE_PATH"
