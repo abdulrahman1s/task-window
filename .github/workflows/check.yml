@@ -1,0 +1,67 @@
+name: Check
+on:
+  pull_request:
+  workflow_dispatch:
+  # release.yml runs it for main.
+  workflow_call:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  rust:
+    name: Format, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          # The compiler comes from flake.lock.
+          key: cargo-${{ hashFiles('Cargo.lock', 'flake.lock') }}
+          restore-keys: cargo-
+      - run: nix develop --command make lint
+      - run: nix develop --command make test
+
+  nix:
+    name: Nix (${{ matrix.check }}${{ matrix.system == 'aarch64-linux' && ', ARM' || '' }})
+    runs-on: ${{ matrix.system == 'aarch64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Those of flake.nix. All but the first two are virtual machines.
+        check: [package, niri-patch, protection, own, others, blame]
+        system: [x86_64-linux]
+        include:
+          # With the unit tests. The ARM machines of GitHub cannot run virtual ones.
+          - check: package
+            system: aarch64-linux
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Turns on KVM, for the virtual machines.
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - run: nix build --no-link --print-build-logs ".#checks.${{ matrix.system }}.${{ matrix.check }}"
+
+  flake:
+    name: Flake
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - run: nix flake check --no-build --all-systems
+      # A check that is missing above would never run.
+      - run: |
+          diff <(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames | jq -r '.[]' | sort) \
+            <(sed -n 's/^ *check: \[\(.*\)\]$/\1/p' .github/workflows/check.yml | tr -d ' ' | tr ',' '\n' | sort)

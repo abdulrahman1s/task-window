@@ -1,0 +1,33 @@
+--- a/src/utils/spawning.rs	2026-12-30 14:42:55.981436559 +0200
++++ b/src/utils/spawning.rs	2026-12-30 14:42:56.002470671 +0200
+@@ -70,6 +70,15 @@
+         return;
+     }
+ 
++    // Not upstream: `spawn "socket:NAME"` wakes a program that is already running, with a datagram
++    // to $XDG_RUNTIME_DIR/NAME.sock. Starting one needs memory, and maybe the disk.
++    if let Some(name) = command[0].as_ref().to_str().and_then(|c| c.strip_prefix("socket:")) {
++        if let Err(err) = notify_socket(name) {
++            warn!("error sending to the socket {name}: {err:?}");
++        }
++        return;
++    }
++
+     // Spawning and waiting takes some milliseconds, so do it in a thread.
+     let res = thread::Builder::new()
+         .name("Command Spawner".to_owned())
+@@ -83,6 +92,14 @@
+     }
+ }
+ 
++fn notify_socket(name: &str) -> io::Result<()> {
++    let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?;
++    let socket = std::os::unix::net::UnixDatagram::unbound()?;
++    socket.set_nonblocking(true)?;
++    socket.send_to(b"toggle", Path::new(&dir).join(format!("{name}.sock")))?;
++    Ok(())
++}
++
+ /// Spawns the command through the shell.
+ ///
+ /// We hardcode `sh -c`, consistent with other compositors:

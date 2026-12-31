@@ -1,0 +1,70 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+# One after the other: the next would release the same commits again.
+concurrency:
+  group: release
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  # Before a version is given out: it has to build for every processor.
+  build:
+    uses: ./.github/workflows/build.yml
+
+  release:
+    needs: [check, build]
+    if: github.repository == 'abdulrahman1s/task-window' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.release.outputs.tag }} # empty if nothing changed for users
+    permissions:
+      contents: write # the release, its tag and the commit with the changelog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # all commits since the last release
+      # Without a tag to start from, it would call the first release 1.0.0.
+      - run: |
+          if [ -z "$(git tag --list 'v*')" ]; then
+            echo "::error::No version is tagged yet. Tag the commit to count from: git tag v0.0.0 <commit> && git push origin v0.0.0"
+            exit 1
+          fi
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - run: nix shell --inputs-from . nixpkgs#nodejs_26 --command npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
+      - id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: nix shell --inputs-from . nixpkgs#nodejs_26 --command .github/release/node_modules/.bin/semantic-release
+
+  programs:
+    needs: release
+    if: needs.release.outputs.tag != ''
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.release.outputs.tag }}
+
+  publish:
+    needs: [release, programs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          (cd dist && sha256sum --check ./*.sha256)
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --latest
