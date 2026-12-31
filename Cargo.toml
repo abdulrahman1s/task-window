@@ -1,6 +1,6 @@
 [package]
 name = "task-window"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 description = "A task manager on Ctrl+Alt+Delete that opens however busy the computer is"
 repository = "https://github.com/abdulrahman1s/task-window"
