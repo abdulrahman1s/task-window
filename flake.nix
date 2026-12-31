@@ -59,7 +59,10 @@
         pkgs:
         removeAttrs (tests pkgs) [ "screenshot" ]
         // {
-          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+          # With the unit tests.
+          package = self.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs {
+            doCheck = true;
+          };
           niri-patch = pkgs.runCommand "niri-patch" { } ''
             cp -r ${pkgs.niri.src} source
             chmod -R u+w source

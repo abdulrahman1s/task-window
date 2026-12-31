@@ -1,0 +1,19 @@
+name: Nix
+description: Install Nix, with KVM, and take what the last run on main downloaded and compiled.
+inputs:
+  cache:
+    description: Name of the cache. Jobs that need the same things can share one. Empty for none.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+    - if: inputs.cache != ''
+      uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        # What the packages, the compiled libraries and the virtual machines are
+        # made of. A change of the program keeps the cache.
+        primary-key: nix-${{ runner.arch }}-${{ inputs.cache }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/package.nix', 'nix/libraries.nix', 'nix/tests/machine.nix') }}
+        restore-prefixes-first-match: nix-${{ runner.arch }}-${{ inputs.cache }}-
+        # Others can read those of main, and GitHub keeps 10 GB in all.
+        save: ${{ github.ref == 'refs/heads/main' }}

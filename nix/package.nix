@@ -1,10 +1,10 @@
 {
   lib,
-  rustPlatform,
+  callPackage,
   noto-fonts,
 }:
 
-rustPlatform.buildRustPackage {
+callPackage ./libraries.nix { } {
   pname = "task-window";
   inherit ((lib.importTOML ../Cargo.toml).package) version;
   src = lib.fileset.toSource {
@@ -16,6 +16,8 @@ rustPlatform.buildRustPackage {
     ];
   };
   cargoLock.lockFile = ../Cargo.lock;
+  # They compile everything once more. `checks.package` in flake.nix runs them.
+  doCheck = false;
 
   # Built into the program, which must not need the disk.
   env.FONT = "${noto-fonts}/share/fonts/noto/NotoSans.ttf";

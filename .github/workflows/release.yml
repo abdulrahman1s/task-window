@@ -35,7 +35,11 @@ jobs:
             echo "::error::No version is tagged yet. Tag the commit to count from: git tag v0.0.0 <commit> && git push origin v0.0.0"
             exit 1
           fi
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: ./.github/actions/nix
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('.github/release/package-lock.json') }}
       - run: nix shell --inputs-from . nixpkgs#nodejs_26 --command npm ci --prefix .github/release --ignore-scripts --no-audit --no-fund
       - id: release
         env:
