@@ -1,33 +1,35 @@
---- a/src/utils/spawning.rs	2026-12-30 14:42:55.981436559 +0200
-+++ b/src/utils/spawning.rs	2026-12-30 14:42:56.002470671 +0200
-@@ -70,6 +70,15 @@
-         return;
-     }
+diff --git a/src/utils/spawning.rs b/src/utils/spawning.rs
+index c2b4b28..19ee8f4 100644
+--- a/src/utils/spawning.rs
++++ b/src/utils/spawning.rs
+@@ -67,6 +67,15 @@ impl Spawner {
+             return;
+         }
  
-+    // Not upstream: `spawn "socket:NAME"` wakes a program that is already running, with a datagram
-+    // to $XDG_RUNTIME_DIR/NAME.sock. Starting one needs memory, and maybe the disk.
-+    if let Some(name) = command[0].as_ref().to_str().and_then(|c| c.strip_prefix("socket:")) {
-+        if let Err(err) = notify_socket(name) {
-+            warn!("error sending to the socket {name}: {err:?}");
++        // Not upstream: `spawn "socket:NAME"` wakes a program that is already running, with a
++        // datagram to $XDG_RUNTIME_DIR/NAME.sock. Starting one needs memory, and maybe the disk.
++        if let Some(name) = command[0].strip_prefix("socket:") {
++            if let Err(err) = notify_socket(name) {
++                warn!("error sending to the socket {name}: {err:?}");
++            }
++            return;
 +        }
-+        return;
-+    }
 +
-     // Spawning and waiting takes some milliseconds, so do it in a thread.
-     let res = thread::Builder::new()
-         .name("Command Spawner".to_owned())
-@@ -83,6 +92,14 @@
+         if let Err(err) = self.0.send_blocking((command, token)) {
+             warn!("error sending command to the spawning thread: {err:?}");
+         }
+@@ -83,6 +92,14 @@ impl Spawner {
      }
  }
  
 +fn notify_socket(name: &str) -> io::Result<()> {
-+    let dir = std::env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?;
++    let dir = env::var_os("XDG_RUNTIME_DIR").ok_or(io::ErrorKind::NotFound)?;
 +    let socket = std::os::unix::net::UnixDatagram::unbound()?;
 +    socket.set_nonblocking(true)?;
 +    socket.send_to(b"toggle", Path::new(&dir).join(format!("{name}.sock")))?;
 +    Ok(())
 +}
 +
- /// Spawns the command through the shell.
- ///
- /// We hardcode `sh -c`, consistent with other compositors:
+ /// Increases the nofile rlimit to the maximum and stores the original value.
+ pub fn store_and_increase_nofile_rlimit() {
+     let mut rlim = rlimit {

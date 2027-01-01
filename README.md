@@ -113,7 +113,8 @@ programs.niri.package = pkgs.niri.overrideAttrs (old: {
 Ctrl+Alt+Delete allow-inhibiting=false repeat=false { spawn "socket:task-window"; }
 ```
 
-Your computer then compiles niri itself, as no binary cache has it.
+Your computer then compiles niri itself, as no binary cache has it. The patch is for
+niri 26.12 or newer; for 26.04, take the one of v0.1.0.
 
 ## Options
 

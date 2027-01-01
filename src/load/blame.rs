@@ -383,8 +383,8 @@ fn unit(group: &str) -> String {
         .strip_suffix(".service")
         .or_else(|| last.strip_suffix(".scope"));
     let name = name.unwrap_or_default().replace("\\x2d", "-");
-    // Made up by systemd-run.
-    if name.starts_with("run-") {
+    // Made up by systemd-run, and by niri from 26.12 on.
+    if name.starts_with("run-") || name.starts_with("niri-spawn-") {
         return String::new();
     }
     // The last start is that of apps in a sandbox of Nixbox. Which instance of a template it is says nothing, nor does the number of a scope.
@@ -597,6 +597,7 @@ mod tests {
         assert_eq!(unit("/system.slice/clef-watch.service"), "clef-watch");
         assert_eq!(unit("/a/app.slice/app-niri-java-128.scope"), "java");
         assert_eq!(unit("/app.slice/run-p12-i34.scope"), "");
+        assert_eq!(unit("/a/app.slice/niri-spawn-128.scope"), "");
         assert_eq!(unit("/a/x\\x2dy.service"), "x-y");
         assert_eq!(unit("/a/app-com.mitchellh.ghostty.service"), "ghostty");
     }
